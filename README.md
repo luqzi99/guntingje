@@ -1,59 +1,412 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Guntingje - Barber & Salon Operations Management System
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel-based SaaS application for managing barber and salon operations, focusing on queue management, haircut passport tracking, and loyalty programs.
 
-## About Laravel
+## Architecture Overview
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+### System Architecture (Docker)
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              HOST MACHINE (WSL)                              │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│   ┌─────────────┐    ┌─────────────┐    ┌─────────────┐    ┌─────────────┐  │
+│   │   NGINX     │    │   PHP-FPM   │    │  POSTGRES   │    │    REDIS    │  │
+│   │   :8100     │───▶│   :9000     │───▶│   :5432     │    │   :6379     │  │
+│   │             │    │             │    │             │    │             │  │
+│   │  (Reverse   │    │  (Laravel   │    │ (Database)  │    │  (Cache/    │  │
+│   │   Proxy)    │    │    App)     │    │             │    │   Session)  │  │
+│   └─────────────┘    └─────────────┘    └─────────────┘    └─────────────┘  │
+│         │                  │                  │                  │          │
+│         │                  │                  │                  │          │
+│         ▼                  ▼                  ▼                  ▼          │
+│   ┌─────────────────────────────────────────────────────────────────────┐   │
+│   │                     DOCKER NETWORK (guntingje_default)               │   │
+│   └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+│   ┌─────────────────────────────────────────────────────────────────────┐   │
+│   │                         VOLUMES                                      │   │
+│   │  • ./:/var/www/html (app code)                                      │   │
+│   │  • pgdata (database persistence)                                     │   │
+│   └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+                                    │
+                                    ▼
+                           ┌─────────────────┐
+                           │     BROWSER     │
+                           │ localhost:8100  │
+                           └─────────────────┘
+```
 
-## Learning Laravel
+### Request Flow
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+```
+┌──────────┐     ┌──────────┐     ┌──────────┐     ┌──────────┐     ┌──────────┐
+│  Browser │────▶│  Nginx   │────▶│ PHP-FPM  │────▶│  Laravel │────▶│ Response │
+│          │     │  :8100   │     │  :9000   │     │   App    │     │          │
+└──────────┘     └──────────┘     └──────────┘     └──────────┘     └──────────┘
+                      │                                  │
+                      │           FastCGI                │
+                      │◀─────────────────────────────────┤
+                      │                                  │
+                      │                           ┌──────┴──────┐
+                      │                           │             │
+                      │                      ┌────▼────┐   ┌────▼────┐
+                      │                      │ Postgres│   │  Redis  │
+                      │                      │  :5432  │   │  :6379  │
+                      │                      └─────────┘   └─────────┘
+                      │                           │             │
+                      │                           │  Database   │ Cache/Session
+                      │                           └─────────────┘
+```
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### Application Architecture (Laravel)
 
-## Laravel Sponsors
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              LARAVEL APPLICATION                             │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                           ROUTES LAYER                               │    │
+│  │  routes/web.php │ routes/api.php │ routes/auth.php                  │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                         │
+│                                    ▼                                         │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                         MIDDLEWARE LAYER                             │    │
+│  │  Authentication │ CORS │ Rate Limiting │ Session                    │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                         │
+│                                    ▼                                         │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                        CONTROLLER LAYER                              │    │
+│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐               │    │
+│  │  │     Auth     │  │    Profile   │  │    Queue     │  (planned)    │    │
+│  │  │  Controller  │  │  Controller  │  │  Controller  │               │    │
+│  │  └──────────────┘  └──────────────┘  └──────────────┘               │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                         │
+│                                    ▼                                         │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                         SERVICE LAYER (planned)                      │    │
+│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐               │    │
+│  │  │    Queue     │  │   Haircut    │  │     OTP      │               │    │
+│  │  │   Service    │  │   Service    │  │   Service    │               │    │
+│  │  └──────────────┘  └──────────────┘  └──────────────┘               │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                         │
+│                                    ▼                                         │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                          MODEL LAYER                                 │    │
+│  │  ┌──────┐ ┌──────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌─────────┐    │    │
+│  │  │ User │ │ Shop │ │ Branch │ │ Barber │ │ Queue  │ │ Haircut │    │    │
+│  │  │      │ │      │ │        │ │        │ │ Ticket │ │ Record  │    │    │
+│  │  └──────┘ └──────┘ └────────┘ └────────┘ └────────┘ └─────────┘    │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                    │                                         │
+│                                    ▼                                         │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │                         DATABASE LAYER                               │    │
+│  │                         PostgreSQL / SQLite                          │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+### Data Model (ERD)
 
-### Premium Partners
+```
+┌─────────────────┐       ┌─────────────────┐       ┌─────────────────┐
+│      SHOP       │       │     BRANCH      │       │      CHAIR      │
+├─────────────────┤       ├─────────────────┤       ├─────────────────┤
+│ id              │───┐   │ id              │───┐   │ id              │
+│ owner_user_id   │   │   │ shop_id     ◀───┘   │   │ branch_id   ◀───┘
+│ name            │   │   │ name            │   │   │ number          │
+│ created_at      │   │   │ address         │   │   │ status          │
+└─────────────────┘   │   │ chair_count     │   │   └─────────────────┘
+                      │   │ hours_json      │   │
+                      │   └─────────────────┘   │
+                      │                         │
+┌─────────────────┐   │   ┌─────────────────┐   │   ┌─────────────────┐
+│      USER       │   │   │     BARBER      │   │   │   QUEUE_TICKET  │
+├─────────────────┤   │   ├─────────────────┤   │   ├─────────────────┤
+│ id              │───┼──▶│ id              │   │   │ id              │
+│ name            │   │   │ shop_id     ◀───┘   └──▶│ branch_id       │
+│ email           │   │   │ user_id         │       │ customer_id     │
+│ password        │   │   │ display_name    │    ┌──│ barber_id       │
+│ role            │   │   │ phone           │    │  │ status          │
+└─────────────────┘   │   │ active          │    │  │ number          │
+                      │   └─────────────────┘    │  │ started_at      │
+                      │           ▲              │  │ completed_at    │
+                      │           │              │  └─────────────────┘
+                      │           └──────────────┘          │
+                      │                                     │
+┌─────────────────┐   │   ┌─────────────────┐              │
+│    CUSTOMER     │   │   │    SERVICE      │              │
+├─────────────────┤   │   ├─────────────────┤              │
+│ id              │───┘   │ id              │              │
+│ shop_id         │       │ shop_id         │              │
+│ name            │       │ name            │              │
+│ phone           │       │ duration_min    │              │
+│ phone_verified  │       │ price_cents     │              │
+└─────────────────┘       │ active          │              │
+        │                 └─────────────────┘              │
+        │                                                  │
+        │                 ┌─────────────────┐              │
+        │                 │  HAIRCUT_RECORD │              │
+        │                 ├─────────────────┤              │
+        └────────────────▶│ id              │◀─────────────┘
+                          │ queue_ticket_id │
+                          │ customer_id     │
+                          │ barber_id       │
+                          │ service_id      │
+                          │ remarks         │
+                          └─────────────────┘
+                                  │
+                                  ▼
+                          ┌─────────────────┐
+                          │  HAIRCUT_PHOTO  │
+                          ├─────────────────┤
+                          │ id              │
+                          │ haircut_rec_id  │
+                          │ kind (ENUM)     │
+                          │ path            │
+                          └─────────────────┘
+```
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+### Queue State Machine
 
-## Contributing
+```
+                              ┌─────────────┐
+                              │   START     │
+                              └──────┬──────┘
+                                     │
+                                     │ Customer joins queue
+                                     ▼
+                              ┌─────────────┐
+                       ┌──────│   WAITING   │──────┐
+                       │      └──────┬──────┘      │
+                       │             │             │
+                       │             │ Barber      │ Customer cancels
+                       │             │ starts      │ or no-show
+                       │             ▼             │
+                       │      ┌─────────────┐      │
+                       │      │ IN_PROGRESS │      │
+                       │      └──────┬──────┘      │
+                       │             │             │
+                       │             │ Barber      │
+                       │             │ done        │
+                       │             ▼             │
+                       │      ┌─────────────┐      │
+                       │      │    DONE     │      │
+                       │      └─────────────┘      │
+                       │                           │
+                       ▼                           ▼
+                ┌─────────────┐            ┌─────────────┐
+                │  CANCELLED  │            │   NO_SHOW   │
+                └─────────────┘            └─────────────┘
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+                              TERMINAL STATES
+```
 
-## Code of Conduct
+### User Roles & Permissions
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              USER ROLES                                      │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐             │
+│  │      OWNER      │  │     BARBER      │  │    CUSTOMER     │             │
+│  ├─────────────────┤  ├─────────────────┤  ├─────────────────┤             │
+│  │ • Create shop   │  │ • View my chair │  │ • Join queue    │             │
+│  │ • Manage branch │  │ • Start cut     │  │ • View status   │             │
+│  │ • Add barbers   │  │ • Done cut      │  │ • View passport │             │
+│  │ • Add services  │  │ • Save haircut  │  │ • Soft OTP      │             │
+│  │ • View dashboard│  │   record        │  │   verify        │             │
+│  │ • Live queue    │  │ • Upload photos │  │                 │             │
+│  └─────────────────┘  └─────────────────┘  └─────────────────┘             │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
 
-## Security Vulnerabilities
+## Tech Stack
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+| Layer | Technology |
+|-------|------------|
+| Backend | Laravel 12, PHP 8.3 |
+| Database | PostgreSQL 15 |
+| Cache/Session | Redis |
+| Frontend | Blade, Tailwind CSS, Alpine.js |
+| Auth | Laravel Breeze (session-based) |
+| Build | Vite |
+| Web Server | Nginx |
+| Containerization | Docker Compose |
+
+## Project Progress
+
+### Phase 1: Core Queue + Roles
+
+| Task | Status | Notes |
+|------|--------|-------|
+| Laravel project scaffold | ✅ Done | Laravel 12 with Breeze |
+| Authentication system | ✅ Done | Login, register, password reset, email verification |
+| Profile management | ✅ Done | Edit/update/delete profile |
+| QueueStatus enum | ✅ Done | WAITING, IN_PROGRESS, DONE, CANCELLED, NO_SHOW |
+| Docker Compose setup | ✅ Done | PostgreSQL, Redis, Nginx |
+| Documentation | ✅ Done | Specs in `/docs` folder |
+| Shop model & migration | ❌ Pending | |
+| Branch model & migration | ❌ Pending | |
+| QueueTicket model & migration | ❌ Pending | |
+| Customer model & migration | ❌ Pending | |
+| Barber model & migration | ❌ Pending | |
+| Service model & migration | ❌ Pending | |
+| Sanctum API authentication | ❌ Pending | |
+| Role-based access (Spatie) | ❌ Pending | Owner, Barber, Customer roles |
+
+### Phase 2: Haircut Passport + Photos
+
+| Task | Status |
+|------|--------|
+| HaircutRecord model | ❌ Pending |
+| HaircutPhoto model | ❌ Pending |
+| Photo upload | ❌ Pending |
+| Customer passport timeline | ❌ Pending |
+
+### Phase 3: Loyalty System
+
+| Task | Status |
+|------|--------|
+| LoyaltyAccount model | ❌ Pending |
+| Points increment on cut | ❌ Pending |
+| Shop loyalty rules | ❌ Pending |
+
+## Getting Started
+
+### Prerequisites
+
+- Docker & Docker Compose
+- Git
+
+### Quick Start (Docker)
+
+```bash
+# Clone the repository
+git clone <repo-url>
+cd guntingje
+
+# Start all services
+docker compose up -d
+
+# Run migrations
+docker compose exec app php artisan migrate
+
+# Access the application
+open http://localhost:8100
+```
+
+### Container Commands
+
+```bash
+# View logs
+docker compose logs -f app
+
+# Enter PHP container
+docker compose exec app bash
+
+# Run artisan commands
+docker compose exec app php artisan <command>
+
+# Run composer
+docker compose exec app composer <command>
+
+# Stop all containers
+docker compose down
+```
+
+## Project Structure
+
+```
+guntingje/
+├── app/
+│   ├── Enums/              # Status enums (QueueStatus)
+│   ├── Http/
+│   │   ├── Controllers/    # Web & API controllers
+│   │   └── Requests/       # Form request validation
+│   ├── Models/             # Eloquent models
+│   └── View/Components/    # Blade components
+├── database/
+│   ├── migrations/         # Database schema
+│   └── seeders/            # Test data seeders
+├── docker/
+│   ├── nginx/              # Nginx configuration
+│   └── entrypoint.sh       # Container startup script
+├── docs/                   # Project documentation
+│   ├── overall_spec.md
+│   ├── data_model_notes.md
+│   ├── user_flows.md
+│   └── development_plan.md
+├── resources/
+│   ├── css/                # Tailwind CSS
+│   ├── js/                 # Alpine.js
+│   └── views/              # Blade templates
+├── routes/
+│   ├── web.php             # Web routes
+│   ├── api.php             # API routes (planned)
+│   └── auth.php            # Auth routes
+├── Dockerfile              # PHP-FPM container
+├── docker-compose.yml      # Development environment
+└── .env                    # Environment configuration
+```
+
+## Core Business Rules
+
+1. **Queue Progression**: Only barber "Done Cut" action advances the queue (NOT payment)
+2. **Capacity**: Shop capacity is based on **chair count**, not barber count
+3. **Phone Identity**: Customers can join queue without verification; OTP is "soft"
+4. **Family Support**: One phone account can have multiple profiles
+5. **Haircut Record**: 1 required photo + up to 3 optional photos per haircut
+6. **Passport**: Tracked per profile; Loyalty tracked per account (phone)
+
+## API Endpoints (Planned)
+
+### Auth
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/me`
+
+### Owner
+- `POST /api/v1/shops`
+- `POST /api/v1/branches`
+- `POST /api/v1/barbers`
+- `POST /api/v1/services`
+- `GET /api/v1/owner/dashboard`
+- `GET /api/v1/branches/{id}/queue`
+
+### Customer
+- `POST /api/v1/customer/join-queue`
+- `POST /api/v1/customer/send-otp`
+- `POST /api/v1/customer/verify-otp`
+- `GET /api/v1/customer/queue-status`
+- `GET /api/v1/customer/passport`
+
+### Barber
+- `GET /api/v1/barber/my-chair`
+- `POST /api/v1/barber/tickets/{id}/start`
+- `POST /api/v1/barber/tickets/{id}/done`
+- `POST /api/v1/barber/tickets/{id}/haircut-record`
+
+## Documentation
+
+- [Overall Specification](docs/overall_spec.md) - Complete system spec
+- [Data Model Notes](docs/data_model_notes.md) - Entity relationships
+- [User Flows](docs/user_flows.md) - End-to-end workflows
+- [Development Plan](docs/development_plan.md) - Sprint organization
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+This project is proprietary software.

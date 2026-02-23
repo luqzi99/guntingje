@@ -1,0 +1,50 @@
+# Dependencies
+/vendor
+/node_modules
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# Environment files (use env_file in docker-compose instead)
+.env
+.env.*
+!.env.example
+
+# Storage (will be created in container)
+/storage/*.key
+/storage/logs/*
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+
+# Build artifacts
+/public/hot
+/public/storage
+/public/build
+
+# Docker (keep docker/ folder for entrypoint.sh)
+Dockerfile
+docker-compose*.yml
+.dockerignore
+!/docker/entrypoint.sh
+
+# Documentation
+/docs
+*.md
+
+# Testing
+/tests
+phpunit.xml
+.phpunit.result.cache
+
+# Misc
+.editorconfig
+.styleci.yml
